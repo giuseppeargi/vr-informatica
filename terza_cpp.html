@@ -1791,26 +1791,54 @@
         scene.add(vrConsoleGroup);
 
         const consoleBack = new THREE.Mesh(
-            new RoundedBoxGeometry(3.65, 0.82, 0.08, 2, 0.015),
+            new RoundedBoxGeometry(3.65, 1.12, 0.08, 2, 0.015),
             new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
         );
         vrConsoleGroup.add(consoleBack);
 
+        const menuForward = new THREE.Vector3();
+        const menuPos = new THREE.Vector3();
+        function toggleVrMenu(forceState) {
+            const next = typeof forceState === 'boolean' ? forceState : !vrConsoleGroup.visible;
+            if (next) {
+                camera.getWorldPosition(menuPos);
+                camera.getWorldDirection(menuForward);
+                menuForward.y = 0;
+                if (menuForward.lengthSq() < 0.0001) menuForward.set(0, 0, -1);
+                menuForward.normalize();
+                vrConsoleGroup.position.copy(menuPos).addScaledVector(menuForward, 1.75);
+                vrConsoleGroup.position.y = Math.max(0.75, menuPos.y - 0.38);
+                vrConsoleGroup.lookAt(menuPos.x, vrConsoleGroup.position.y + 0.12, menuPos.z);
+                vrConsoleGroup.visible = true;
+            } else {
+                vrConsoleGroup.visible = false;
+            }
+        }
+
         const vrInteractiveButtons = [];
         const vrBtnDefs = [
             // Riga 1: Controlli di esecuzione script
-            { id: 'prev', label: '⏪ INDIETRO', bg: '#1e293b', border: '#64748b', x: -1.32, y: 0.19, w: 0.82, act: () => sendAction('prev_step') },
-            { id: 'play', label: '▶ PLAY/PAUSA', bg: '#065f46', border: '#34d399', x: -0.44, y: 0.19, w: 0.82, act: () => sendAction('toggle_play') },
-            { id: 'next', label: '⏩ AVANTI', bg: '#b45309', border: '#fbbf24', x: 0.44, y: 0.19, w: 0.82, act: () => sendAction('next_step') },
-            { id: 'reset', label: '🔄 RESET', bg: '#334155', border: '#94a3b8', x: 1.32, y: 0.19, w: 0.82, act: () => sendAction('reset') },
-            // Riga 2: Lezioni, Uscita VR e ritorno alla Home
-            { id: 'lesson', label: '📚 LEZIONE', bg: '#0369a1', border: '#38bdf8', x: -1.12, y: -0.19, w: 1.08, act: () => cycleNextLesson() },
-            { id: 'exit', label: '🚪 ESCI DA VR', bg: '#9f1239', border: '#fb7185', x: 0.0, y: -0.19, w: 1.08, act: () => {
+            { id: 'prev', label: '⏪ INDIETRO', bg: '#1e293b', border: '#64748b', x: -1.32, y: 0.33, w: 0.82, act: () => sendAction('prev_step') },
+            { id: 'play', label: '▶ PLAY/PAUSA', bg: '#065f46', border: '#34d399', x: -0.44, y: 0.33, w: 0.82, act: () => sendAction('toggle_play') },
+            { id: 'next', label: '⏩ AVANTI', bg: '#b45309', border: '#fbbf24', x: 0.44, y: 0.33, w: 0.82, act: () => sendAction('next_step') },
+            { id: 'reset', label: '🔄 RESET', bg: '#334155', border: '#94a3b8', x: 1.32, y: 0.33, w: 0.82, act: () => sendAction('reset') },
+            // Riga 2: Lezioni, Reset Vista & Chiudi Menu
+            { id: 'lesson', label: '📚 LEZIONE', bg: '#0369a1', border: '#38bdf8', x: -1.12, y: 0.0, w: 1.08, act: () => cycleNextLesson() },
+            { id: 'view', label: '↺ VISTA', bg: '#334155', border: '#94a3b8', x: 0.0, y: 0.0, w: 1.08, act: () => {
+                vrRig.position.set(0.4, 0, 4.8);
+                vrRig.rotation.set(0, 0, 0);
+                if (currentXrSession) toggleVrMenu(false);
+            }},
+            { id: 'close', label: '✕ CHIUDI', bg: '#1e293b', border: '#64748b', x: 1.12, y: 0.0, w: 1.08, act: () => {
+                if (currentXrSession) toggleVrMenu(false);
+            }},
+            // Riga 3: Uscita VR e ritorno alla Home
+            { id: 'exit', label: '🚪 ESCI DA VR', bg: '#9f1239', border: '#fb7185', x: -0.84, y: -0.33, w: 1.56, act: () => {
                 if (currentXrSession) currentXrSession.end();
                 else if (document.fullscreenElement) document.exitFullscreen?.();
                 else openFullscreenCodeModal();
             }},
-            { id: 'home', label: '🏠 HOME HUB', bg: '#1e3a8a', border: '#60a5fa', x: 1.12, y: -0.19, w: 1.08, act: () => {
+            { id: 'home', label: '🏠 HOME HUB', bg: '#1e3a8a', border: '#60a5fa', x: 0.84, y: -0.33, w: 1.56, act: () => {
                 if (currentXrSession) currentXrSession.end().finally(() => { window.location.href = './index.html'; });
                 else window.location.href = './index.html';
             }}
@@ -1916,15 +1944,14 @@
                 tempMatrix.identity().extractRotation(controller.matrixWorld);
                 vrRaycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
                 vrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
-                const hits = vrRaycaster.intersectObjects(vrInteractiveButtons, false);
-                if (hits.length > 0 && hits[0].object.userData.vrAct) {
-                    hits[0].object.userData.vrAct();
-                } else {
-                    sendAction('next_step');
+                if (vrConsoleGroup.visible) {
+                    const hits = vrRaycaster.intersectObjects(vrInteractiveButtons, false);
+                    if (hits.length > 0 && hits[0].object.userData.vrAct) {
+                        hits[0].object.userData.vrAct();
+                        return;
+                    }
                 }
-            });
-            controller.addEventListener('squeezestart', () => {
-                if (currentXrSession) currentXrSession.end();
+                sendAction('next_step');
             });
             const rayGeo = new THREE.BufferGeometry().setFromPoints([
                 new THREE.Vector3(0, 0, 0),
@@ -1940,6 +1967,8 @@
 
         let snapTurnCooldown = 0;
         let btnActionCooldown = 0;
+        const vrMoveDir = new THREE.Vector3();
+        const vrMoveRight = new THREE.Vector3();
         function updateQuestThumbsticks(dt) {
             const session = renderer.xr.getSession();
             if (!session) return;
@@ -1951,14 +1980,10 @@
                 const gp = source.gamepad;
                 const axes = gp.axes;
 
+                // Tasto X (SX) / A (DX) -> apri/chiudi Menu 3D ancorato nel mondo
                 if (gp.buttons[4]?.pressed && btnActionCooldown <= 0) {
-                    cycleNextLesson();
-                    btnActionCooldown = 0.5;
-                }
-                if (gp.buttons[5]?.pressed && btnActionCooldown <= 0) {
-                    session.end();
-                    btnActionCooldown = 0.5;
-                    return;
+                    toggleVrMenu();
+                    btnActionCooldown = 0.4;
                 }
 
                 if (axes.length < 4) continue;
@@ -1966,14 +1991,22 @@
                     const vx = axes[2];
                     const vz = axes[3];
                     if (Math.abs(vx) > 0.15 || Math.abs(vz) > 0.15) {
-                        vrRig.position.x += vx * 2.4 * dt;
-                        vrRig.position.z += vz * 2.4 * dt;
+                        camera.getWorldDirection(vrMoveDir);
+                        vrMoveDir.y = 0;
+                        if (vrMoveDir.lengthSq() > 0.0001) vrMoveDir.normalize();
+                        vrMoveRight.crossVectors(vrMoveDir, THREE.Object3D.DEFAULT_UP).normalize();
+                        vrRig.position.addScaledVector(vrMoveDir, -vz * 2.8 * dt);
+                        vrRig.position.addScaledVector(vrMoveRight, vx * 2.8 * dt);
                     }
                 } else if (source.handedness === 'right') {
                     const turnX = axes[2];
+                    const moveY = axes[3];
                     if (Math.abs(turnX) > 0.65 && snapTurnCooldown <= 0) {
                         vrRig.rotation.y -= Math.sign(turnX) * (Math.PI / 6);
                         snapTurnCooldown = 0.35;
+                    }
+                    if (Math.abs(moveY) > 0.15) {
+                        vrRig.position.y = Math.max(0.0, Math.min(7.0, vrRig.position.y - moveY * 2.6 * dt));
                     }
                 }
             }
@@ -1996,15 +2029,18 @@
                                 });
                                 renderer.xr.setSession(session);
                                 vrRig.add(camera);
-                                vrRig.add(vrConsoleGroup);
-                                vrConsoleGroup.position.set(0, 0.85, -1.8);
-                                vrConsoleGroup.rotation.set(-0.35, 0, 0);
+                                vrRig.position.set(0.4, 0, 4.8);
+                                vrRig.rotation.set(0, 0, 0);
+                                // Visuale iniziale 100% libera: il menu si apre con X / A
+                                scene.add(vrConsoleGroup);
+                                vrConsoleGroup.visible = false;
                                 currentXrSession = session;
                                 vrBtnLabel.innerText = "ESCI DA VR";
                                 session.addEventListener('end', () => {
                                     currentXrSession = null;
                                     scene.add(camera);
                                     scene.add(vrConsoleGroup);
+                                    vrConsoleGroup.visible = true;
                                     vrConsoleGroup.position.set(0.4, 0.25, 1.55);
                                     vrConsoleGroup.rotation.set(-0.55, 0, 0);
                                     setCameraPreset('overview');
