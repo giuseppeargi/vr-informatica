@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>CodeVR — Hub Laboratori 3D &amp; WebXR</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #0f172a 0%, #020617 70%);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap { max-width: 980px; width: 100%; }
+    h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .sub { color: #94a3b8; margin-bottom: 28px; font-size: 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+    .card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .card:hover { transform: translateY(-2px); border-color: #38bdf8; }
+    .card.disabled { opacity: 0.72; }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      width: fit-content;
+      letter-spacing: 0.04em;
+    }
+    .ok { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .server { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .title { font-size: 1.2rem; font-weight: 700; }
+    .desc { font-size: 0.92rem; color: #cbd5e1; line-height: 1.45; }
+    .note { margin-top: 24px; font-size: 0.86rem; color: #94a3b8; line-height: 1.5; }
+    code { background: rgba(30, 41, 59, 0.9); padding: 2px 6px; border-radius: 6px; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🥽 Laboratori VR Informatica</h1>
+    <p class="sub">Versione statica standalone (zero server Python richiesto per la Terza e l'Orientamento).</p>
+    <div class="grid">
+      <a class="card" href="./orientamento_vr.html">
+        <span class="badge ok">● OPEN DAY STANDALONE (6 tappe)</span>
+        <div class="title">🖥️ Dentro il PC — Orientamento</div>
+        <div class="desc">Entra dentro una scheda madre gigante: esplora CPU, RAM, SSD, Scheda Video e Dispositivi I/O con ventole, bus luminosi e Simula Accensione.</div>
+      </a>
+      <a class="card" href="./terza_cpp.html">
+        <span class="badge ok">● STANDALONE PRONTO (6 lezioni)</span>
+        <div class="title">Classe Terza — C++ &amp; Von Neumann 3D</div>
+        <div class="desc">CPU, Registri, ALU, RAM, BUS e I/O con esecuzione passo-passo, autoplay, velocità e quiz integrati nel file.</div>
+      </a>
+      <div class="card disabled">
+        <span class="badge server">○ IN PREPARAZIONE / SERVER :8002</span>
+        <div class="title">Classe Quinta — Database Relazionali 3D</div>
+        <div class="desc">Integrità PK/FK, RESTRICT/CASCADE/SET NULL e SQL live (al momento avviabile con <code>avvia_quinta_db.sh</code>).</div>
+      </div>
+    </div>
+    <p class="note">
+      💡 Per usare il pulsante <strong>ENTRA IN VR</strong> su Meta Quest senza configurare flag nel browser, pubblica questa cartella <code>standalone/</code> su un hosting HTTPS gratuito (es. GitHub Pages, Cloudflare Pages o Netlify).
+    </p>
+  </div>
+</body>
+</html>
