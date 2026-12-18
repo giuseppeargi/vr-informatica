@@ -1791,20 +1791,28 @@
         scene.add(vrConsoleGroup);
 
         const consoleBack = new THREE.Mesh(
-            new RoundedBoxGeometry(3.5, 0.44, 0.08, 2, 0.015),
+            new RoundedBoxGeometry(3.65, 0.82, 0.08, 2, 0.015),
             new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
         );
         vrConsoleGroup.add(consoleBack);
 
         const vrInteractiveButtons = [];
         const vrBtnDefs = [
-            { id: 'prev', label: '⏪ INDIETRO', bg: '#1e293b', border: '#64748b', x: -1.26, act: () => sendAction('prev_step') },
-            { id: 'next', label: '⏩ PASSO AVANTI', bg: '#b45309', border: '#fbbf24', x: -0.42, act: () => sendAction('next_step') },
-            { id: 'lesson', label: '📚 CAMBIA LEZIONE', bg: '#0369a1', border: '#38bdf8', x: 0.42, act: () => cycleNextLesson() },
-            { id: 'exit', label: '🚪 ESCI DA VR', bg: '#9f1239', border: '#fb7185', x: 1.26, act: () => {
+            // Riga 1: Controlli di esecuzione script
+            { id: 'prev', label: '⏪ INDIETRO', bg: '#1e293b', border: '#64748b', x: -1.32, y: 0.19, w: 0.82, act: () => sendAction('prev_step') },
+            { id: 'play', label: '▶ PLAY/PAUSA', bg: '#065f46', border: '#34d399', x: -0.44, y: 0.19, w: 0.82, act: () => sendAction('toggle_play') },
+            { id: 'next', label: '⏩ AVANTI', bg: '#b45309', border: '#fbbf24', x: 0.44, y: 0.19, w: 0.82, act: () => sendAction('next_step') },
+            { id: 'reset', label: '🔄 RESET', bg: '#334155', border: '#94a3b8', x: 1.32, y: 0.19, w: 0.82, act: () => sendAction('reset') },
+            // Riga 2: Lezioni, Uscita VR e ritorno alla Home
+            { id: 'lesson', label: '📚 LEZIONE', bg: '#0369a1', border: '#38bdf8', x: -1.12, y: -0.19, w: 1.08, act: () => cycleNextLesson() },
+            { id: 'exit', label: '🚪 ESCI DA VR', bg: '#9f1239', border: '#fb7185', x: 0.0, y: -0.19, w: 1.08, act: () => {
                 if (currentXrSession) currentXrSession.end();
                 else if (document.fullscreenElement) document.exitFullscreen?.();
                 else openFullscreenCodeModal();
+            }},
+            { id: 'home', label: '🏠 HOME HUB', bg: '#1e3a8a', border: '#60a5fa', x: 1.12, y: -0.19, w: 1.08, act: () => {
+                if (currentXrSession) currentXrSession.end().finally(() => { window.location.href = './index.html'; });
+                else window.location.href = './index.html';
             }}
         ];
 
@@ -1826,10 +1834,10 @@
             const tex = new THREE.CanvasTexture(c);
             tex.anisotropy = maxAniso;
             const btnMesh = new THREE.Mesh(
-                new RoundedBoxGeometry(0.78, 0.28, 0.06, 2, 0.01),
+                new RoundedBoxGeometry(def.w || 0.78, 0.30, 0.06, 2, 0.01),
                 new THREE.MeshBasicMaterial({ map: tex })
             );
-            btnMesh.position.set(def.x, 0, 0.05);
+            btnMesh.position.set(def.x, def.y || 0, 0.05);
             btnMesh.userData.vrAct = def.act;
             vrConsoleGroup.add(btnMesh);
             vrInteractiveButtons.push(btnMesh);
@@ -1988,11 +1996,17 @@
                                 });
                                 renderer.xr.setSession(session);
                                 vrRig.add(camera);
+                                vrRig.add(vrConsoleGroup);
+                                vrConsoleGroup.position.set(0, 0.85, -1.8);
+                                vrConsoleGroup.rotation.set(-0.35, 0, 0);
                                 currentXrSession = session;
                                 vrBtnLabel.innerText = "ESCI DA VR";
                                 session.addEventListener('end', () => {
                                     currentXrSession = null;
                                     scene.add(camera);
+                                    scene.add(vrConsoleGroup);
+                                    vrConsoleGroup.position.set(0.4, 0.25, 1.55);
+                                    vrConsoleGroup.rotation.set(-0.55, 0, 0);
                                     setCameraPreset('overview');
                                     vrBtnLabel.innerText = "ENTRA IN VR (Meta Quest 6DoF)";
                                 });

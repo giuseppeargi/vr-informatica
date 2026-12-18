@@ -205,6 +205,7 @@
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
     const isQuestOrMobile = /OculusBrowser|Quest|Android|Mobile/i.test(navigator.userAgent);
 
@@ -894,18 +895,80 @@
       }
     });
 
-    // Controller VR Meta Quest
+    // Controller VR Meta Quest (raggio laser + modelli 3D + locomoziome)
+    const controllerModelFactory = new XRControllerModelFactory();
     const tempMatrix = new THREE.Matrix4();
+    const vrUiButtons = [];
+
+    // Console 3D flottante visibile in modalità VR (segue il rig così non la perdi mai)
+    const vrConsole = new THREE.Group();
+    vrConsole.visible = false;
+    vrConsole.position.set(0, 0.92, -1.75);
+    vrConsole.rotation.x = -0.35;
+    vrRig.add(vrConsole);
+
+    const vrConsoleBack = new THREE.Mesh(
+      new THREE.BoxGeometry(2.95, 0.72, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x0b1220, metalness: 0.65, roughness: 0.35 })
+    );
+    vrConsole.add(vrConsoleBack);
+
+    function addVrButton(label, bg, border, x, y, w, h, onClick) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 96);
+      ctx.strokeStyle = border; ctx.lineWidth = 8; ctx.strokeRect(5, 5, 246, 86);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 128, 50);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, 0.04),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      mesh.position.set(x, y, 0.04);
+      mesh.userData = { vrAction: onClick };
+      vrConsole.add(mesh);
+      vrUiButtons.push(mesh);
+    }
+
+    // Riga 1: Teletrasporto ai componenti
+    addVrButton('TUTTO', '#1e293b', '#94a3b8', -1.15, 0.16, 0.42, 0.22, () => selectPart('overview'));
+    addVrButton('CPU',   '#78350f', '#f59e0b', -0.69, 0.16, 0.42, 0.22, () => { selectPart('cpu'); PARTS.cpu.action(); });
+    addVrButton('RAM',   '#0c4a6e', '#38bdf8', -0.23, 0.16, 0.42, 0.22, () => { selectPart('ram'); PARTS.ram.action(); });
+    addVrButton('SSD',   '#78350f', '#fbbf24',  0.23, 0.16, 0.42, 0.22, () => { selectPart('ssd'); PARTS.ssd.action(); });
+    addVrButton('GPU',   '#4c1d95', '#a78bfa',  0.69, 0.16, 0.42, 0.22, () => { selectPart('gpu'); PARTS.gpu.action(); });
+    addVrButton('I/O',   '#064e3b', '#10b981',  1.15, 0.16, 0.42, 0.22, () => { selectPart('io');  PARTS.io.action(); });
+
+    // Riga 2: Azioni & Uscita
+    addVrButton('⚡ AVVIA PC', '#b45309', '#fbbf24', -0.88, -0.16, 0.88, 0.24, () => runBootSequence());
+    addVrButton('🚪 ESCI DA VR', '#9f1239', '#fb7185', 0.04, -0.16, 0.88, 0.24, () => {
+      if (xrSession) xrSession.end();
+    });
+    addVrButton('🏠 HOME HUB', '#0369a1', '#38bdf8', 0.96, -0.16, 0.84, 0.24, () => {
+      if (xrSession) xrSession.end().finally(() => { window.location.href = './index.html'; });
+      else window.location.href = './index.html';
+    });
+
     for (let i = 0; i < 2; i++) {
       const ctrl = renderer.xr.getController(i);
       const rayGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)
+        new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -6)
       ]);
       ctrl.add(new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
       ctrl.addEventListener('selectstart', () => {
         tempMatrix.identity().extractRotation(ctrl.matrixWorld);
         raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
         raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+        // Prima controlla i bottoni della console VR
+        const uiHits = raycaster.intersectObjects(vrUiButtons, false);
+        if (uiHits.length > 0 && uiHits[0].object.userData.vrAction) {
+          uiHits[0].object.userData.vrAction();
+          return;
+        }
+        // Altrimenti clicca il componente 3D
         const hits = raycaster.intersectObjects(clickables, false);
         if (hits.length > 0 && hits[0].object.userData.partId) {
           const pid = hits[0].object.userData.partId;
@@ -913,7 +976,51 @@
           PARTS[pid].action?.();
         }
       });
+      // Tasto laterale (grip/squeeze) = uscita rapida dalla modalità VR
+      ctrl.addEventListener('squeezestart', () => {
+        if (xrSession) xrSession.end();
+      });
       vrRig.add(ctrl);
+
+      const grip = renderer.xr.getControllerGrip(i);
+      grip.add(controllerModelFactory.createControllerModel(grip));
+      vrRig.add(grip);
+    }
+
+    // Locomozione fluida con stick sinistro + rotazione a scatti con stick destro
+    let snapTurnCooldown = 0;
+    const moveDir = new THREE.Vector3();
+    const moveRight = new THREE.Vector3();
+    function updateQuestThumbsticks(dt) {
+      if (!xrSession) return;
+      snapTurnCooldown = Math.max(0, snapTurnCooldown - dt);
+      const speed = 3.2;
+      for (const source of xrSession.inputSources) {
+        if (!source.gamepad) continue;
+        const axes = source.gamepad.axes;
+        if (axes.length < 4) continue;
+        if (source.handedness === 'left') {
+          const vx = axes[2];
+          const vz = axes[3];
+          if (Math.abs(vx) > 0.15 || Math.abs(vz) > 0.15) {
+            camera.getWorldDirection(moveDir);
+            moveDir.y = 0;
+            if (moveDir.lengthSq() > 0.0001) moveDir.normalize();
+            moveRight.crossVectors(moveDir, THREE.Object3D.DEFAULT_UP).normalize();
+            vrRig.position.addScaledVector(moveDir, -vz * speed * dt);
+            vrRig.position.addScaledVector(moveRight, vx * speed * dt);
+            // Limiti morbidi per restare nell'area della scheda madre
+            vrRig.position.x = Math.max(-8.5, Math.min(8.5, vrRig.position.x));
+            vrRig.position.z = Math.max(-6.5, Math.min(10.5, vrRig.position.z));
+          }
+        } else if (source.handedness === 'right') {
+          const turnX = axes[2];
+          if (Math.abs(turnX) > 0.65 && snapTurnCooldown <= 0) {
+            vrRig.rotation.y -= Math.sign(turnX) * (Math.PI / 6);
+            snapTurnCooldown = 0.35;
+          }
+        }
+      }
     }
 
     // Pulsante WebXR
@@ -930,11 +1037,14 @@
                 });
                 renderer.xr.setSession(session);
                 vrRig.add(camera);
-                vrRig.position.set(0, 0, 8.2);
+                vrRig.position.set(0, 0, 7.6);
+                vrRig.rotation.set(0, 0, 0);
+                vrConsole.visible = true;
                 xrSession = session;
                 vrBtn.textContent = '✕ ESCI DA VR';
                 session.addEventListener('end', () => {
                   xrSession = null;
+                  vrConsole.visible = false;
                   scene.add(camera);
                   camera.position.copy(PARTS[state.active].camPos);
                   controls.target.copy(PARTS[state.active].target);
@@ -969,6 +1079,10 @@
     renderer.setAnimationLoop((now) => {
       const dt = Math.min((now - prev) / 1000, 0.08);
       prev = now;
+
+      if (renderer.xr.isPresenting) {
+        updateQuestThumbsticks(dt);
+      }
 
       if (state.autoTour) {
         state.autoTimer += dt;
